@@ -1,0 +1,31 @@
+{
+  "id": "monitoring",
+  "name": "Observability Stack",
+  "version": "1.0",
+  "groups": [
+    {
+      "id": "group-logs",
+      "title": "Logs & Traces",
+      "description": "Centralized logging and trace analysis",
+      "hidden": false,
+      "services": [
+        {
+          "id": "srv-logs",
+          "name": "Log Aggregation",
+          "url": "http://localhost:3100",
+          "icon": "FileText",
+          "description": "Log aggregation system",
+          "tags": ["logs"]
+        },
+        {
+          "id": "srv-traces",
+          "name": "Trace Analysis",
+          "url": "http://localhost:3200",
+          "icon": "Compass",
+          "description": "Distributed tracing backend",
+          "tags": ["tracing"]
+        }
+      ]
+    }
+  ]
+}

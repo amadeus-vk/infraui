@@ -1,0 +1,103 @@
+{
+  "id": "default-services",
+  "name": "Default Infrastructure",
+  "version": "1.0",
+  "groups": [
+    {
+      "id": "group-core",
+      "title": "Core Services",
+      "description": "Reverse proxy, identity, and container management",
+      "hidden": false,
+      "services": [
+        {
+          "id": "srv-proxy",
+          "name": "Reverse Proxy",
+          "url": "http://localhost:8080",
+          "icon": "Network",
+          "description": "Reverse proxy and TLS management",
+          "tags": ["core", "proxy"]
+        },
+        {
+          "id": "srv-containers",
+          "name": "Container Manager",
+          "url": "http://localhost:9000",
+          "icon": "Container",
+          "description": "Container management dashboard",
+          "tags": ["docker", "core"]
+        },
+        {
+          "id": "srv-identity",
+          "name": "Identity Provider",
+          "url": "http://localhost:8081",
+          "icon": "KeyRound",
+          "description": "Central identity and access provider",
+          "tags": ["auth", "security"]
+        },
+        {
+          "id": "srv-secrets",
+          "name": "Secret Manager",
+          "url": "http://localhost:8200",
+          "icon": "Lock",
+          "description": "Secrets and credentials management",
+          "tags": ["security", "secrets"]
+        }
+      ]
+    },
+    {
+      "id": "group-monitoring",
+      "title": "Monitoring & Observability",
+      "description": "System health, telemetry, and uptime monitoring",
+      "hidden": false,
+      "services": [
+        {
+          "id": "srv-dashboard",
+          "name": "Metrics Dashboard",
+          "url": "http://localhost:3001",
+          "icon": "AreaChart",
+          "description": "Metrics visualization and analytics",
+          "tags": ["metrics", "monitoring"]
+        },
+        {
+          "id": "srv-uptime",
+          "name": "Availability Monitor",
+          "url": "http://localhost:3002",
+          "icon": "Activity",
+          "description": "Service availability monitoring",
+          "tags": ["status", "monitoring"]
+        },
+        {
+          "id": "srv-metrics",
+          "name": "Metrics Collector",
+          "url": "http://localhost:9090",
+          "icon": "ServerCog",
+          "description": "Time-series metrics collector",
+          "tags": ["metrics"]
+        }
+      ]
+    },
+    {
+      "id": "group-automation",
+      "title": "Automation & Integration",
+      "description": "Workflow automation and integration tools",
+      "hidden": false,
+      "services": [
+        {
+          "id": "srv-workflows",
+          "name": "Workflow Automation",
+          "url": "http://localhost:5678",
+          "icon": "Workflow",
+          "description": "Node-based automation pipelines",
+          "tags": ["automation", "workflow"]
+        },
+        {
+          "id": "srv-database",
+          "name": "Database Console",
+          "url": "http://localhost:8082",
+          "icon": "Database",
+          "description": "Database and statistics integration",
+          "tags": ["data", "db"]
+        }
+      ]
+    }
+  ]
+}

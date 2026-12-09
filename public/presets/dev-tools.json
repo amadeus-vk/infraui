@@ -1,0 +1,39 @@
+{
+  "id": "dev-tools",
+  "name": "Developer & CI/CD Suite",
+  "version": "1.0",
+  "groups": [
+    {
+      "id": "group-dev",
+      "title": "Code & CI/CD",
+      "description": "Source hosting, container registry, and build pipelines",
+      "hidden": false,
+      "services": [
+        {
+          "id": "srv-git",
+          "name": "Source Repository",
+          "url": "http://localhost:3000",
+          "icon": "GitBranch",
+          "description": "Self-hosted source repository",
+          "tags": ["git", "dev"]
+        },
+        {
+          "id": "srv-registry",
+          "name": "Container Registry",
+          "url": "http://localhost:5000",
+          "icon": "Boxes",
+          "description": "Private container image registry",
+          "tags": ["docker", "registry"]
+        },
+        {
+          "id": "srv-ci",
+          "name": "Continuous Integration",
+          "url": "http://localhost:3003",
+          "icon": "Cpu",
+          "description": "Continuous integration runner",
+          "tags": ["ci", "dev"]
+        }
+      ]
+    }
+  ]
+}

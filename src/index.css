@@ -1,0 +1,101 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Dynamic Theme Accent Palette CSS Variables */
+:root, [data-tint="sky"] {
+  --accent-400: #38bdf8;
+  --accent-500: #0284c7;
+  --accent-600: #0369a1;
+  --accent-bg-light: rgba(2, 132, 199, 0.15);
+  --accent-border: rgba(14, 165, 233, 0.4);
+  --accent-shadow: rgba(2, 132, 199, 0.25);
+}
+
+[data-tint="emerald"] {
+  --accent-400: #34d399;
+  --accent-500: #059669;
+  --accent-600: #047857;
+  --accent-bg-light: rgba(5, 150, 105, 0.15);
+  --accent-border: rgba(16, 185, 129, 0.4);
+  --accent-shadow: rgba(5, 150, 105, 0.25);
+}
+
+[data-tint="indigo"] {
+  --accent-400: #818cf8;
+  --accent-500: #4f46e5;
+  --accent-600: #4338ca;
+  --accent-bg-light: rgba(79, 70, 229, 0.15);
+  --accent-border: rgba(99, 102, 241, 0.4);
+  --accent-shadow: rgba(79, 70, 229, 0.25);
+}
+
+[data-tint="violet"] {
+  --accent-400: #a78bfa;
+  --accent-500: #7c3aed;
+  --accent-600: #6d28d9;
+  --accent-bg-light: rgba(124, 58, 237, 0.15);
+  --accent-border: rgba(139, 92, 246, 0.4);
+  --accent-shadow: rgba(124, 58, 237, 0.25);
+}
+
+[data-tint="amber"] {
+  --accent-400: #fbbf24;
+  --accent-500: #d97706;
+  --accent-600: #b45309;
+  --accent-bg-light: rgba(217, 119, 6, 0.15);
+  --accent-border: rgba(245, 158, 11, 0.4);
+  --accent-shadow: rgba(217, 119, 6, 0.25);
+}
+
+[data-tint="rose"] {
+  --accent-400: #fb7185;
+  --accent-500: #e11d48;
+  --accent-600: #be123c;
+  --accent-bg-light: rgba(225, 29, 72, 0.15);
+  --accent-border: rgba(244, 63, 94, 0.4);
+  --accent-shadow: rgba(225, 29, 72, 0.25);
+}
+
+/* Accent Palette Utility Classes */
+.text-accent {
+  color: var(--accent-400) !important;
+}
+
+.bg-accent {
+  background-color: var(--accent-500) !important;
+}
+
+.bg-accent-hover:hover {
+  background-color: var(--accent-600) !important;
+}
+
+.bg-accent-light {
+  background-color: var(--accent-bg-light) !important;
+}
+
+.border-accent {
+  border-color: var(--accent-border) !important;
+}
+
+.shadow-accent {
+  box-shadow: 0 4px 20px -2px var(--accent-shadow) !important;
+}
+
+/* Auto-scrolling text (long service URLs) — clipped, never scrollable */
+@keyframes infraui-marquee {
+  0%, 10% { transform: translateX(0); }
+  45%, 55% { transform: translateX(var(--marquee-distance, 0px)); }
+  90%, 100% { transform: translateX(0); }
+}
+
+.infraui-auto-scroll:hover .infraui-auto-scroll-content,
+.service-card:hover .infraui-auto-scroll-content {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .infraui-auto-scroll-content {
+    animation: none !important;
+  }
+}
