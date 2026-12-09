@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { createRoot } from 'react-dom/client';
-import { act } from 'react-dom/test-utils';
+import { act } from 'react';
 import AutoScrollText from '../src/components/AutoScrollText';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('AutoScrollText', () => {
   it('clips overflow instead of rendering a scrollable container', () => {

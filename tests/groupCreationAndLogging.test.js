@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { addLogEntry, clearLogs } from '../src/utils/loggingManager';
-import versionData from '../src/version.json';
+import versionData from '../src/version.js';
 
 const localStorageMock = (() => {
   let store = {};
