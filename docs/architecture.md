@@ -1,161 +1,258 @@
-# System Architecture — Infra UI
+# Infra UI Architecture
 
-## Overview
+## Purpose
 
-Infra UI is a static, local-first service directory. A React single-page application compiles to browser assets, Nginx serves those assets, and Docker Compose publishes the container on a configurable host port.
+Infra UI is a single public repository that packages:
 
-The public architecture deliberately excludes databases, credential storage, private API integrations, fixed service endpoints, and externally declared Docker networks. All user configuration stays in the browser unless a user explicitly exports a preset.
+1. a React single-page application for browsing infrastructure services and managing user preferences;
+2. an Express API for database setup, settings persistence, and NPM Proxy Manager integration;
+3. a PostgreSQL 16 database service used by the API.
+
+The repository is deployment-agnostic. It does not contain private hosts, domains, credentials, or external Docker-network requirements.
 
 ## Runtime topology
 
 ```text
 Browser
-  │ HTTP
+  │  HTTPS / HTTP (same origin)
   ▼
-Host port (default 6002)
-  │
-  ▼
-Docker container: infraui
-  ├── Nginx: static assets and /healthz
-  └── React application: browser-local state
+Express API (Node.js)
+  ├─ serves the compiled React application
+  ├─ serves /api/setup/*, /api/settings, /api/integrations/*
+  ├─ owns encryption and admin-session verification
+  ├─ uses the admin pool only for setup and admin verification
+  ├─ uses the restricted application pool for normal data access
+  └─ calls the user-configured NPM Proxy Manager API
+          │
+          ▼
+      PostgreSQL 16
+      ├─ infraui schema
+      ├─ application_settings
+      ├─ application_users
+      ├─ integration_settings
+      ├─ setup_metadata
+      └─ action_logs
 ```
 
-The Compose project creates only its default project-scoped network. It does not attach to an external Docker network.
+The Compose project exposes only the application port (`6002` by default). PostgreSQL has no published host port and is reachable only from the application container over the project-scoped Compose network.
 
-## Application structure
+## Repository layout
 
-```text
-src/
-├── App.jsx                    # Application shell and active-view routing
-├── components/
-│   ├── AddGroupModal.jsx      # Create service groups
-│   ├── AddServiceModal.jsx    # Create or edit service links
-│   ├── AutoScrollText.jsx     # Accessible overflow handling for long labels
-│   ├── Header.jsx             # Product header and local profile summary
-│   ├── PresetManagerModal.jsx # Named preset library
-│   ├── PresetToolbar.jsx      # Search, view modes, import, and export
-│   ├── ServiceCard.jsx        # Individual service tile
-│   ├── ServiceGroup.jsx       # Group controls and drag-and-drop target
-│   ├── Sidebar.jsx            # Configurable navigation
-│   └── ToastNotification.jsx  # Non-blocking user feedback
-├── pages/
-│   ├── AboutUsPage.jsx        # Generic project information
-│   ├── InternalServicesPage.jsx # Service-directory orchestration
-│   ├── LoggingAuditingPage.jsx # Local audit-log viewer
-│   ├── ProfilePage.jsx        # Local profile summary
-│   └── SettingsPage.jsx       # Profile, theme, navigation, and logging settings
-└── utils/
-    ├── loggingManager.js      # Browser-local audit-log persistence
-    ├── presetManager.js       # Layout persistence and import/export
-    └── userSettingsManager.js # Profile and appearance persistence
-```
+| Path | Responsibility |
+| --- | --- |
+| `server/index.js` | Express routes, middleware, static serving, rate limits, session cookies |
+| `server/config.js` | Environment-backed configuration and initial table list |
+| `server/database.js` | PostgreSQL pools, schema initialization, role provisioning, settings and integration persistence |
+| `server/security.js` | Input validation, AES-256-GCM encryption, scrypt verifier, signed session tokens, settings sanitization |
+| `server/npmProxy.js` | NPM Proxy Manager API client and browser-safe response shaping |
+| `server/sql/001-initial-schema.sql` | Idempotent initial schema and seed row |
+| `src/utils/apiClient.js` | Typed wrapper around the JSON API envelope |
+| `src/components/DatabaseSetupWizard.jsx` | Database test, initialization, and protected password-reveal UI |
+| `src/components/NpmProxySettings.jsx` | Proxy address/token configuration, test, and save UI |
+| `src/utils/proxyFetcher.js` | Converts proxy hosts into dashboard service groups |
+| `src/utils/userSettingsManager.js` | Browser cache and LocalStorage fallback for user settings |
 
-## View model
+## Frontend routing
 
-`App.jsx` owns the active view and loaded user settings. Pages receive the settings object as a prop and do not communicate through a global state library.
+`src/App.jsx` uses a lightweight tab router. The active tab is stored in the hash fragment so refreshes and browser history behave predictably.
 
-The sidebar derives its visible items from `settings.navigation`. The active view is kept in React state for the current page session and is not persisted.
+Available tabs are declared in `src/components/Sidebar.jsx` as `NAV_ITEMS` and can be hidden from the navigation through the persisted `navigation` settings.
 
-## Service-directory flow
+The frontend loads settings in two stages:
 
-1. `InternalServicesPage` loads the current layout from `presetManager`.
-2. `presetManager` reads the layout from LocalStorage or falls back to the bundled default preset.
-3. User actions update the in-memory layout and write it back to LocalStorage.
-4. Drag-and-drop moves a service between groups by removing it from the source and appending it to the target.
-5. Export writes the current layout as JSON; import validates that the document contains a `groups` array.
-6. Named presets are independent snapshots stored under their own LocalStorage key.
+1. immediately from the browser cache (`infraui_user_settings_v1`);
+2. asynchronously from PostgreSQL when the setup status reports that the database is configured.
 
-The preset format is intentionally simple:
+Database settings overwrite the browser cache with the server copy. If the API is unavailable, the application remains usable with the last cached settings.
+
+## API contract
+
+All JSON endpoints use one of these envelopes:
 
 ```json
-{
-  "id": "example",
-  "name": "Example layout",
-  "groups": [
-    {
-      "id": "group-core",
-      "title": "Core",
-      "description": "Core services",
-      "hidden": false,
-      "services": [
-        {
-          "id": "service-one",
-          "name": "Service",
-          "url": "http://localhost:8080",
-          "icon": "Globe",
-          "description": "Service description",
-          "tags": ["core"]
-        }
-      ]
-    }
-  ]
-}
+{ "success": true, "data": {} }
 ```
 
-## Persistence model
+```json
+{ "success": false, "error": { "code": "ERROR_CODE", "message": "Human-readable message" } }
+```
 
-| Data | Storage key | Lifetime |
+### Health and setup
+
+| Method | Route | Authentication | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/healthz` | None | Container health endpoint |
+| `GET` | `/api/health` | None | API/database status summary |
+| `GET` | `/api/setup/status` | None | Wizard status and non-secret defaults |
+| `POST` | `/api/setup/test` | None (rate-limited) | Test admin database connection |
+| `POST` | `/api/setup/initialize` | None (rate-limited) | Create schema, tables, and app role |
+| `POST` | `/api/setup/reveal` | Admin password | Decrypt and return the application-role password |
+| `POST` | `/api/auth/admin/verify` | Admin password | Issue a short-lived admin session |
+| `POST` | `/api/auth/admin/logout` | Admin session | Revoke the browser admin session |
+
+### Settings and integrations
+
+| Method | Route | Authentication | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/settings` | None | Read sanitized user settings |
+| `PUT` | `/api/settings` | None | Replace sanitized user settings |
+| `GET` | `/api/integrations/npm-proxy` | None | Read proxy address and masked-token state |
+| `PUT` | `/api/integrations/npm-proxy` | Admin session | Save proxy address and optional token |
+| `POST` | `/api/integrations/npm-proxy/test` | Admin session | Test the proxy-manager connection |
+| `GET` | `/api/integrations/npm-proxy/hosts` | Admin session | Return browser-safe proxy hosts |
+
+The read integration endpoint never returns the API token. A blank token on save means “keep the stored token.”
+
+## Database design
+
+The initial schema is defined in `server/sql/001-initial-schema.sql` and is idempotent.
+
+### `application_settings`
+
+Stores one sanitized settings document. The seeded row uses `id = 1`.
+
+| Column | Type | Notes |
 | --- | --- | --- |
-| Current service layout | `infraui_internal_services_config_v1` | Browser |
-| Named preset library | `infraui_internal_services_presets_v1` | Browser |
-| User settings | `infraui_user_settings_v1` | Browser |
-| Audit log | `infraui_action_logs_v1` | Browser |
+| `id` | integer | Primary key |
+| `settings` | JSONB | Sanitized profile, appearance, and navigation values |
+| `updated_at` | timestamptz | Automatic update timestamp |
 
-The keys are versioned so future format changes can migrate or reset individual data sets. No shared server or cross-browser synchronization exists.
+### `application_users`
 
-## Audit model
+Stores application-level user records. It is intentionally separate from PostgreSQL roles so the application can evolve its own user model without changing database authentication.
 
-`loggingManager` appends entries when the user creates or edits service data. Each entry contains a timestamp, level, action, detail, local user label, and build commit. Logs can be filtered and exported from the Logging & Audit view.
+### `integration_settings`
 
-Audit data is intentionally local. There is no telemetry endpoint, background upload, cookie, or third-party analytics integration.
+Stores integration endpoints and encrypted secrets.
 
-## Build pipeline
+| Column | Type | Notes |
+| --- | --- | --- |
+| `service_name` | text | Unique integration key, e.g. `npm-proxy` |
+| `address` | text | User-supplied proxy-manager base URL |
+| `secret_ciphertext` | text | AES-256-GCM ciphertext |
+| `secret_iv` | text | 96-bit initialization vector |
+| `secret_auth_tag` | text | GCM authentication tag |
+| `configuration` | JSONB | Non-secret integration metadata |
 
-### Docker build
+### `setup_metadata`
 
-1. The Node.js builder installs the locked dependencies with `npm ci`.
-2. Vite injects the commit and build timestamp into the compiled bundle.
-3. Vite compiles the application into `dist/`.
-4. The Nginx runtime stage copies only the compiled assets and `nginx.conf`.
+Stores setup state, including the encrypted application-role password and the scrypt verifier for the database-admin password. The plaintext admin password is never stored.
 
-The source `.env` file is excluded from the Docker build context. Compose reads it on the host to configure the published port, container name, and build labels.
+### `action_logs`
 
-### Nginx behavior
+Stores audit events for database-backed audit logging.
 
-- `/healthz` returns a small plain-text response and is excluded from access logs.
-- `/assets/` receives one-year immutable caching because Vite hashes asset filenames.
-- Other paths fall back to `index.html` to support client-side navigation.
-- The server sends basic anti-sniffing, framing, referrer, and permissions-policy headers.
-
-## Configuration
-
-Compose interpolation reads `.env` from the project directory:
+## Database setup flow
 
 ```text
-INFRAUI_PORT
-INFRAUI_CONTAINER_NAME
-INFRAUI_GIT_COMMIT
-INFRAUI_BUILD_DATE
+Browser                    Express API                  PostgreSQL
+   │ POST /api/setup/test       │                           │
+   ├────────────────────────────>│ admin pool connection     │
+   │                            ├──────────────────────────>│
+   │                            │<────── version/database ──┤
+   │<──── success/failure ──────┤                           │
+   │                            │                           │
+   │ POST /api/setup/initialize  │                           │
+   ├────────────────────────────>│ create/alter app role     │
+   │                            ├──────────────────────────>│
+   │                            │ run initial schema        │
+   │                            ├──────────────────────────>│
+   │                            │ grant app-role privileges │
+   │                            ├──────────────────────────>│
+   │                            │ store encrypted metadata  │
+   │                            ├──────────────────────────>│
+   │<──── initialized ──────────┤                           │
 ```
 
-There are no application secrets in this architecture. The service has no internal API, database, or peer service. A future service integration should use a deployment-platform secret and must not pass a secret into the browser bundle.
+The setup endpoint is idempotent: running it again updates the application role and re-applies grants rather than duplicating schema objects.
 
-## Security boundaries
+## Roles and least privilege
 
-- The browser stores display preferences and links, not authentication secrets.
-- The container image contains no `.env`, credential, private endpoint, or database configuration.
-- Nginx does not proxy requests to internal or external APIs.
-- The service-link URL is user-controlled and rendered as a normal navigation link.
-- Preset JSON is imported only after structural validation; it is not executed as code.
+Two PostgreSQL connection identities are used:
 
-## Extension guidance
+- **Admin pool** — configured through `INFRAUI_DB_ADMIN_USER` and `INFRAUI_DB_ADMIN_PASSWORD`. It is used to test the connection, create the schema and role, store setup metadata, and verify the admin password.
+- **Application pool** — the role created by the wizard. It receives `CONNECT` on the database, `USAGE` on the `infraui` schema, and `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on the application data tables. It does not receive schema-creation or role-management privileges.
 
-A future extension can add a backend without changing the service-directory model. Recommended boundaries are:
+The application-role password is generated automatically when the wizard field is blank. The user may provide one instead, subject to a minimum length of 16 characters.
 
-- keep browser layout state separate from shared server state;
-- move shared authentication and persistence behind an explicit API;
-- inject server secrets only into the server process;
-- document new environment variables in `.env.example` and this file;
-- add an authenticated health or readiness endpoint if startup dependencies are introduced.
+## Secret handling
 
-Avoid adding fixed service endpoints or credentials to source files. A generic browser-side API client must also account for CORS and the fact that any value shipped to the browser is public.
+### Application-role password
+
+1. The wizard sends the requested or generated password over the same-origin API.
+2. The server encrypts it with AES-256-GCM using `INFRAUI_SECRET_KEY`.
+3. The encrypted value is stored in `setup_metadata`.
+4. The read-status API returns only the role name and setup state.
+5. The reveal API requires the database-admin password, verifies its salted scrypt verifier, and only then decrypts and returns the application password.
+
+### NPM Proxy Manager API token
+
+1. The browser sends the address and token only to the same-origin API.
+2. The server encrypts the token with AES-256-GCM.
+3. Only the address and a masked token are returned by read APIs.
+4. Test and host-discovery requests require a verified admin session and execute on the server.
+5. The browser receives only sanitized host metadata.
+
+### Admin session
+
+A successful admin verification returns a signed session token in an HttpOnly, SameSite=Strict cookie. The token contains only an expiry timestamp and an HMAC-SHA256 signature. It is intentionally not persisted as a bearer token in browser storage.
+
+The session lifetime defaults to 15 minutes and is controlled by `INFRAUI_ADMIN_SESSION_MINUTES`.
+
+## Rate limiting
+
+The API applies in-memory limits to the most sensitive unauthenticated endpoints:
+
+- setup test and initialization: 20 requests per 10 minutes;
+- admin verification and password reveal: 30 requests per 10 minutes.
+
+The limits are per API process. A multi-replica deployment should use a shared rate-limit store.
+
+## Container build
+
+`Dockerfile` uses two stages:
+
+1. **Builder** — installs all dependencies with `npm ci`, injects commit/build metadata, and runs `npm run build`.
+2. **Runtime** — installs production dependencies only, copies `dist/` and `server/`, and starts `node server/index.js` as the unprivileged `node` user.
+
+The runtime container exposes port `3000`. Compose publishes that port on host port `6002`.
+
+The lockfile is generated with npm `10.9.9`, matching the npm version in the `node:22-alpine` builder image. This keeps `npm ci` reproducible inside Docker.
+
+## Health checks
+
+Both the Dockerfile and Compose health check use `http://127.0.0.1:3000/healthz`. The IPv4 loopback literal is intentional: it avoids IPv4/IPv6 resolution differences between the runtime and health-check clients.
+
+## Security headers and CSP
+
+The API adds the following headers to HTML and JSON responses:
+
+- `Content-Security-Policy`
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: SAMEORIGIN`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+- `Permissions-Policy`
+
+The CSP permits only same-origin scripts, styles, images, connections, and API requests. Inline styles are allowed because the UI uses Tailwind-generated inline style values for a small number of dynamic visual properties.
+
+## LocalStorage keys
+
+The browser cache uses versioned, application-specific keys:
+
+| Key | Contents |
+| --- | --- |
+| `infraui_user_settings_v1` | Profile, appearance, and navigation settings |
+| `infraui_internal_services_config_v1` | Service groups and dashboard configuration |
+| `infraui_internal_services_presets_v1` | Preset metadata |
+| `infraui_action_logs_v1` | Browser audit-log cache |
+
+No credential is written to LocalStorage.
+
+## Deployment notes
+
+- Set `INFRAUI_DB_ADMIN_PASSWORD` and `INFRAUI_SECRET_KEY` as deployment secrets.
+- Do not commit `.env`; it is ignored by Git and Docker build context.
+- Do not publish the PostgreSQL port.
+- Use the project-scoped Compose network only; no `external:` network is required.
+- Keep `INFRAUI_SECRET_KEY` stable across restarts, otherwise encrypted values cannot be decrypted.
+- Back up the PostgreSQL volume if encrypted settings and audit records must survive data loss.

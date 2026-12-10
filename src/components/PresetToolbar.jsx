@@ -16,7 +16,9 @@ export default function PresetToolbar({
   cardViewMode,
   setCardViewMode,
   hideHiddenGroupsEntirely,
-  setHideHiddenGroupsEntirely
+  setHideHiddenGroupsEntirely,
+  onFetchProxy,
+  isFetchingProxy
 }) {
   const fileInputRef = useRef(null);
 
@@ -27,6 +29,7 @@ export default function PresetToolbar({
   const FileJsonIcon = Icons.FileJson;
   const SearchIcon = Icons.Search;
   const BookmarkIcon = Icons.Bookmark;
+  const RefreshCwIcon = Icons.RefreshCw;
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -150,6 +153,20 @@ export default function PresetToolbar({
             Presets{savedPresets.length > 0 ? ` (${savedPresets.length})` : ''}
           </span>
         </button>
+
+        {/* Discover services from the configured NPM Proxy Manager */}
+        {onFetchProxy && (
+          <button
+            type="button"
+            onClick={onFetchProxy}
+            disabled={isFetchingProxy}
+            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            title="Discover services from the configured NPM Proxy Manager"
+          >
+            <RefreshCwIcon className={`w-4 h-4 text-sky-400 ${isFetchingProxy ? 'animate-spin' : ''}`} />
+            <span>{isFetchingProxy ? 'Discovering...' : 'Discover NPM'}</span>
+          </button>
+        )}
 
         {/* New Group */}
         <button

@@ -35,6 +35,6 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
-    exclude: ['tests/ui/**', 'node_modules/**']
+    exclude: ['tests/ui/**', 'server/**', 'node_modules/**']
   }
 });

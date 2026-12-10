@@ -19,6 +19,7 @@ import {
   SAVED_PRESET_PREFIX
 } from '../utils/presetManager';
 import { addLogEntry } from '../utils/loggingManager';
+import { fetchProxyServices } from '../utils/proxyFetcher';
 import versionData from '../version.js';
 import { ShieldCheck, GitCommit } from 'lucide-react';
 
@@ -29,6 +30,7 @@ export default function InternalServicesPage({ settings }) {
   const [savedPresets, setSavedPresets] = useState(() => loadSavedPresets());
   const [isPresetManagerOpen, setIsPresetManagerOpen] = useState(false);
   const [notification, setNotification] = useState(null);
+  const [isFetchingProxy, setIsFetchingProxy] = useState(false);
 
   // View modes & toggles
   const [cardViewMode, setCardViewMode] = useState('normal'); // 'normal' | 'compact' | 'minimal'
@@ -179,6 +181,38 @@ export default function InternalServicesPage({ settings }) {
     updateConfig(defaultConfig);
     setSelectedPreset('default-services');
     showToast('Reset configuration to default presets', 'info');
+  };
+
+  const handleFetchProxy = async () => {
+    setIsFetchingProxy(true);
+    try {
+      const discoveredGroup = await fetchProxyServices(config.groups);
+      if (!discoveredGroup.services.length) {
+        showToast('No new proxy services were found', 'info');
+        return;
+      }
+
+      const existingGroupIndex = config.groups.findIndex(
+        (group) => group.id === discoveredGroup.id
+      );
+      const groups = [...config.groups];
+      if (existingGroupIndex >= 0) {
+        groups[existingGroupIndex] = discoveredGroup;
+      } else {
+        groups.push(discoveredGroup);
+      }
+
+      updateConfig({ ...config, groups });
+      setSelectedPreset('custom');
+      showToast(`Discovered ${discoveredGroup.services.length} proxy services`, 'success');
+    } catch (error) {
+      const message = error.status === 401
+        ? 'Verify the DB admin password in Settings before discovering proxy services'
+        : error.message;
+      showToast(message, 'error');
+    } finally {
+      setIsFetchingProxy(false);
+    }
   };
 
   // Drag and drop service move
@@ -385,6 +419,8 @@ export default function InternalServicesPage({ settings }) {
           setCardViewMode={setCardViewMode}
           hideHiddenGroupsEntirely={hideHiddenGroupsEntirely}
           setHideHiddenGroupsEntirely={setHideHiddenGroupsEntirely}
+          onFetchProxy={handleFetchProxy}
+          isFetchingProxy={isFetchingProxy}
         />
 
         {/* Groups List */}

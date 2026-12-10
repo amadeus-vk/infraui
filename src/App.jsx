@@ -6,15 +6,62 @@ import AboutUsPage from './pages/AboutUsPage';
 import ProfilePage from './pages/ProfilePage';
 import LoggingAuditingPage from './pages/LoggingAuditingPage';
 import SettingsPage from './pages/SettingsPage';
-import { loadUserSettings } from './utils/userSettingsManager';
+import { loadUserSettings, saveUserSettings } from './utils/userSettingsManager';
+import { getRemoteSettings, getSetupStatus } from './utils/apiClient';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('internal-services');
   const [userSettings, setUserSettings] = useState(() => loadUserSettings());
+  const [databaseStatus, setDatabaseStatus] = useState({
+    configured: false,
+    databaseReachable: false,
+    applicationReady: false
+  });
 
   useEffect(() => {
-    setUserSettings(loadUserSettings());
+    let cancelled = false;
+
+    async function loadBackendState() {
+      const localSettings = loadUserSettings();
+      setUserSettings(localSettings);
+
+      try {
+        const status = await getSetupStatus();
+        if (cancelled) return;
+        setDatabaseStatus(status);
+
+        if (status.configured) {
+          const remote = await getRemoteSettings();
+          if (cancelled) return;
+
+          const merged = {
+            profile: { ...localSettings.profile, ...(remote.settings?.profile || {}) },
+            appearance: { ...localSettings.appearance, ...(remote.settings?.appearance || {}) },
+            navigation: { ...localSettings.navigation, ...(remote.settings?.navigation || {}) }
+          };
+          saveUserSettings(merged);
+          setUserSettings(merged);
+        }
+      } catch (error) {
+        console.info('Backend settings are not available yet:', error.message);
+      }
+    }
+
+    loadBackendState();
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const handleDatabaseSetupComplete = (result) => {
+    setDatabaseStatus((current) => ({
+      ...current,
+      ...result,
+      configured: true,
+      applicationReady: true,
+      databaseReachable: true
+    }));
+  };
 
   const currentTint = userSettings?.appearance?.tint || 'sky';
 
@@ -27,7 +74,14 @@ export default function App() {
       case 'logging':
         return <LoggingAuditingPage settings={userSettings} />;
       case 'settings':
-        return <SettingsPage settings={userSettings} onUpdateSettings={setUserSettings} />;
+        return (
+          <SettingsPage
+            settings={userSettings}
+            onUpdateSettings={setUserSettings}
+            databaseStatus={databaseStatus}
+            onDatabaseSetupComplete={handleDatabaseSetupComplete}
+          />
+        );
       case 'internal-services':
       default:
         return <InternalServicesPage settings={userSettings} />;

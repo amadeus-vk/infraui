@@ -1,4 +1,4 @@
-# Stage 1: build the static application
+# Stage 1: build the React application
 FROM node:22-alpine AS builder
 
 WORKDIR /app
@@ -15,15 +15,24 @@ ENV VITE_BUILD_DATE=${BUILD_DATE}
 
 RUN npm run build
 
-# Stage 2: serve the compiled assets
-FROM nginx:1.27-alpine
+# Stage 2: run the API and serve the compiled application
+FROM node:22-alpine AS runtime
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=builder /app/dist /usr/share/nginx/html
+WORKDIR /app
+ENV NODE_ENV=production
+ENV INFRAUI_SERVER_HOST=0.0.0.0
+ENV INFRAUI_SERVER_PORT=3000
 
-EXPOSE 80
+COPY package*.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget -q -O /dev/null http://127.0.0.1/healthz || exit 1
+COPY --from=builder /app/dist ./dist
+COPY --chown=node:node server ./server
 
-CMD ["nginx", "-g", "daemon off;"]
+USER node
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:3000/healthz || exit 1
+
+CMD ["node", "server/index.js"]

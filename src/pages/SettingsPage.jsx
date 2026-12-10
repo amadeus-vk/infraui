@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   User,
   Palette,
@@ -18,28 +18,64 @@ import {
 } from '../utils/userSettingsManager';
 import { NAV_ITEMS } from '../components/Sidebar';
 import ToastNotification from '../components/ToastNotification';
+import DatabaseSetupWizard from '../components/DatabaseSetupWizard';
+import NpmProxySettings from '../components/NpmProxySettings';
+import { saveRemoteSettings } from '../utils/apiClient';
 
 const MAX_AVATAR_BYTES = 256 * 1024;
 
-export default function SettingsPage({ settings, onUpdateSettings }) {
+export default function SettingsPage({
+  settings,
+  onUpdateSettings,
+  databaseStatus,
+  onDatabaseSetupComplete
+}) {
   const [formSettings, setFormSettings] = useState(settings || DEFAULT_USER_SETTINGS);
   const [notification, setNotification] = useState(null);
+
+  useEffect(() => {
+    if (settings) setFormSettings(settings);
+  }, [settings]);
 
   const showToast = (message, type = 'success') => {
     setNotification({ message, type });
     setTimeout(() => setNotification(null), 3500);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     saveUserSettings(formSettings);
     onUpdateSettings(formSettings);
+
+    if (databaseStatus?.configured) {
+      try {
+        await saveRemoteSettings(formSettings);
+        showToast('Settings saved to PostgreSQL and this browser');
+        return;
+      } catch (error) {
+        showToast(`Saved locally; database write failed: ${error.message}`, 'error');
+        return;
+      }
+    }
+
     showToast('Settings saved in this browser');
   };
 
-  const handleReset = () => {
+  const handleReset = async () => {
     const defaults = resetUserSettings();
     setFormSettings(defaults);
     onUpdateSettings(defaults);
+
+    if (databaseStatus?.configured) {
+      try {
+        await saveRemoteSettings(defaults);
+        showToast('Settings reset in PostgreSQL and this browser', 'info');
+        return;
+      } catch (error) {
+        showToast(`Reset locally; database write failed: ${error.message}`, 'error');
+        return;
+      }
+    }
+
     showToast('Settings reset to defaults', 'info');
   };
 
@@ -117,7 +153,7 @@ export default function SettingsPage({ settings, onUpdateSettings }) {
               <User className="w-6 h-6 text-sky-400" /> Application Settings
             </h1>
             <p className="text-sm text-slate-400 mt-1">
-              Configure browser-local profile, appearance, navigation, and logging preferences.
+              Configure profile, appearance, navigation, database, and proxy-manager preferences.
             </p>
           </div>
 
@@ -137,6 +173,14 @@ export default function SettingsPage({ settings, onUpdateSettings }) {
               <Save className="w-4 h-4" /> Save Changes
             </button>
           </div>
+        </div>
+
+        <div className="space-y-6">
+          <DatabaseSetupWizard
+            status={databaseStatus}
+            onSetupComplete={onDatabaseSetupComplete}
+          />
+          <NpmProxySettings databaseConfigured={databaseStatus?.configured} />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
