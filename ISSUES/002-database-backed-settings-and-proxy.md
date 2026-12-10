@@ -1,6 +1,6 @@
 # ISSUE 002: Database-backed settings and NPM Proxy Manager integration
 
-**Status:** In Progress
+**Status:** Complete
 **Created:** 2026-12-09
 **Author:** Infra UI coding assistant
 
@@ -35,9 +35,9 @@ Extend Infra UI from a browser-only application to an API-backed deployment that
 - [x] Unit-test encryption, password verification, validation, and frontend API helpers.
 - [x] Run the Vitest and Node test suites.
 - [x] Run the production build.
-- [ ] Deploy through Arcane's GitOps API.
-- [ ] Exercise setup test, initialization, admin verification, and application-password reveal through the deployed API.
-- [ ] Verify settings persistence and that PostgreSQL is not published to the host.
+- [x] Deploy through Arcane's GitOps API.
+- [x] Exercise setup test, initialization, admin verification, and application-password reveal through the deployed API.
+- [x] Verify settings persistence and that PostgreSQL is not published to the host.
 
 ## Notes
 
@@ -47,3 +47,4 @@ Extend Infra UI from a browser-only application to an API-backed deployment that
 - The production lockfile is generated with npm `10.9.9` to match the npm version in the `node:22-alpine` build image.
 - Container health checks use the IPv4 loopback literal to avoid IPv4/IPv6 resolution differences.
 - Deployment secrets are injected through the Arcane GitOps sync's `envContent`; `.env` is ignored by Git and the Docker build context.
+- The deployed stack was validated through Arcane's API: both services are running, PostgreSQL has no published host port, database setup and settings persistence succeeded, and the encrypted NPM integration passed its server-side connection test.
